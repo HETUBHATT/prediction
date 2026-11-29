@@ -78,3 +78,29 @@ POST /login
 ```
 
 Send the returned `auth_token` as `Authorization: Bearer <token>`. Sessions are persisted in PostgreSQL and expire after `SESSION_TTL_SECONDS`. The legacy OTP endpoints return `410 Gone` and are retained only so older clients fail clearly.
+
+## Live URL without a paid domain
+
+### Option 1: 24/7 Free Cloud Hosting (Render + Neon PostgreSQL)
+
+1. Create a free PostgreSQL database at [Neon](https://neon.tech) (no credit card required) and copy its `postgresql://...` connection string.
+2. Push this repository to GitHub (the included `Dockerfile` and `render.yaml` configure Render automatically).
+3. Copy your existing local database rows and uploaded files to Neon:
+
+```powershell
+python migrate_to_cloud_db.py --target "postgresql://<neon-connection-string>"
+```
+
+4. In [Render](https://render.com), choose **New + -> Blueprint** (or **Web Service** using Docker), connect the GitHub repo, set the environment variables (`DATABASE_URL`, `ADMIN_EMAILS`, `ADMIN_PASSWORD`, `DEFAULT_STUDENT_PASSWORD`), and deploy.
+5. Render gives you a free HTTPS URL (`https://<your-service>.onrender.com`) accessible on any phone or device. Uploaded question papers, assignments, and submissions are persisted in PostgreSQL (`stored_files`) so restarts never lose files.
+
+### Option 2: Instant Free Tunnel from this PC (Cloudflare Tunnel)
+
+Run the app locally and expose it with a free HTTPS URL:
+
+```powershell
+python -m app.main
+cloudflared tunnel --protocol http2 --url http://127.0.0.1:4009
+```
+
+Open the generated `https://*.trycloudflare.com` URL on your phone or any device (keep both terminals open while testing).

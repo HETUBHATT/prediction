@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Delete Faculty — EduVista</title>
+  <title>Delete Faculty ï¿½ EduVista</title>
 
   <!-- EduVista Master Fonts & Icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -366,7 +366,7 @@
 
     <div id="alertBox" class="alert-box"></div>
 
-    <!-- Form for DELETE http://127.0.0.1:4009/faculty/{faculty_id} -->
+    <!-- Form for DELETE /faculty/{faculty_id} -->
     <form id="deleteFacultyForm">
       <div class="form-grid">
         <div class="form-group">
@@ -440,7 +440,7 @@
       btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Deleting...';
 
       try {
-        const response = await fetch(`http://127.0.0.1:4009/faculty/${facultyId}`, {
+        const response = await fetch(`/faculty/${facultyId}`, {
           method: 'DELETE',
           headers: {
             'accept': 'application/json'

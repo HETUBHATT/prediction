@@ -1,5 +1,6 @@
 import os
 import re
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable
@@ -19,6 +20,8 @@ for env_file in (BASE_DIR / '.env', BASE_DIR / 'env'):
 DATABASE_URL = os.getenv('DATABASE_URL')
 if not DATABASE_URL:
     raise RuntimeError('DATABASE_URL is not set. Configure the PostgreSQL connection string before starting the API.')
+if DATABASE_URL.startswith('postgres://'):
+    DATABASE_URL = 'postgresql://' + DATABASE_URL[len('postgres://'):]
 IntegrityError = psycopg.IntegrityError
 
 SCHEMA = (
@@ -70,6 +73,13 @@ SCHEMA = (
         subject TEXT NOT NULL, semester INTEGER NOT NULL, marks DOUBLE PRECISION NOT NULL,
         total_marks DOUBLE PRECISION NOT NULL DEFAULT 100, grade TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 1,
         published_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS stored_files (
+        storage_key TEXT PRIMARY KEY,
+        file_name TEXT,
+        content_type TEXT NOT NULL,
+        file_size INTEGER NOT NULL,
+        data BYTEA NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
 )
 
 
@@ -77,10 +87,28 @@ def _postgres_sql(sql: str) -> str:
     return re.sub(r'\?', '%s', sql)
 
 
+_THREAD_LOCAL = threading.local()
+
+
+def _open_connection() -> psycopg.Connection:
+    return psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=True)
+
+
 @contextmanager
 def connection():
-    with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
+    conn = getattr(_THREAD_LOCAL, 'conn', None)
+    if conn is None or conn.closed:
+        conn = _open_connection()
+        _THREAD_LOCAL.conn = conn
+    try:
         yield conn
+    except psycopg.OperationalError:
+        try:
+            conn.close()
+        except Exception:
+            pass
+        _THREAD_LOCAL.conn = None
+        raise
 
 
 def init_db():
@@ -113,14 +141,32 @@ def init_db():
 
 
 def query(sql: str, params: Iterable[Any] = ()) -> list[dict[str, Any]]:
-    with connection() as conn:
-        return list(conn.execute(_postgres_sql(sql), tuple(params)).fetchall())
+    pg_sql = _postgres_sql(sql)
+    param_tuple = tuple(params)
+    for attempt in range(2):
+        try:
+            with connection() as conn:
+                return list(conn.execute(pg_sql, param_tuple).fetchall())
+        except psycopg.OperationalError:
+            if attempt == 1:
+                raise
+    return []
 
 
 def execute(sql: str, params: Iterable[Any] = ()) -> dict[str, Any]:
-    with connection() as conn:
-        if sql.lstrip().upper().startswith('INSERT') and 'AUTH_SESSIONS' not in sql.upper():
-            row = conn.execute(_postgres_sql(sql) + ' RETURNING id', tuple(params)).fetchone()
-            return {'id': row['id'], 'affected': 1}
-        cursor = conn.execute(_postgres_sql(sql), tuple(params))
-        return {'id': None, 'affected': cursor.rowcount}
+    pg_sql = _postgres_sql(sql)
+    param_tuple = tuple(params)
+    upper = sql.lstrip().upper()
+    returning_id = upper.startswith('INSERT') and 'AUTH_SESSIONS' not in sql.upper() and 'STORED_FILES' not in sql.upper()
+    for attempt in range(2):
+        try:
+            with connection() as conn:
+                if returning_id:
+                    row = conn.execute(pg_sql + ' RETURNING id', param_tuple).fetchone()
+                    return {'id': row['id'], 'affected': 1}
+                cursor = conn.execute(pg_sql, param_tuple)
+                return {'id': None, 'affected': cursor.rowcount}
+        except psycopg.OperationalError:
+            if attempt == 1:
+                raise
+    return {'id': None, 'affected': 0}

@@ -445,6 +445,9 @@
         <i class="fa-solid fa-arrow-right-to-bracket"></i> Sign In
       </button>
     </form>
+    <p style="margin-top:1.1rem;text-align:center;font-size:.82rem;color:var(--text-muted)">
+      New student? <a href="/student/signup" style="color:var(--sage-primary);font-weight:600;text-decoration:none">Create an account</a>
+    </p>
   </div>
 
   <footer class="app-footer">
@@ -500,7 +503,7 @@
       let success = false;
       for (const role of roles) {
         try {
-          const res = await fetch('http://127.0.0.1:4009/login', {
+          const res = await fetch('/login', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ role, email, password })
           });

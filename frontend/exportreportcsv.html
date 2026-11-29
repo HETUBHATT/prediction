@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Export Report CSV — EduVista</title>
+  <title>Export Report CSV ï¿½ EduVista</title>
 
   <!-- EduVista Master Fonts & Icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -352,7 +352,7 @@
       </div>
     </div>
 
-    <!-- Action Trigger for GET http://127.0.0.1:4009/reports/export.csv -->
+    <!-- Action Trigger for GET /reports/export.csv -->
     <button type="button" class="btn-submit" id="btnExport">
       <i class="fa-solid fa-cloud-arrow-down"></i> Export CSV Report
     </button>
@@ -412,7 +412,7 @@
       btnExport.disabled = true;
       btnExport.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Preparing CSV...';
 
-      const endpoint = 'http://127.0.0.1:4009/reports/export.csv';
+      const endpoint = '/reports/export.csv';
 
       try {
         const response = await fetch(endpoint, {

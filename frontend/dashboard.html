@@ -12,7 +12,7 @@
         rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/frontend/dashboard.css?v=student-panels-1">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
 
 <body>
@@ -43,10 +43,9 @@
                 <button class="nav-item admin-only" data-view="results"><i
                         class="fa-solid fa-chart-line"></i><span>Results &
                         risk</span></button>
-                <button class="nav-item" data-view="reports"><i
+                <button class="nav-item admin-only" data-view="reports"><i
                         class="fa-solid fa-file-export"></i><span>Reports</span></button>
-                <a class="nav-item student-only" href="/student/portal"><i class="fa-solid fa-upload"></i><span>Submit
-                        work</span></a>
+                <a class="nav-item student-only" href="/student/portal"><i class="fa-solid fa-upload"></i><span>Student portal &amp; report</span></a>
             </nav>
             <div class="sidebar-footer"><a class="sidebar-action docs-action admin-restricted" href="/docs"
                     target="_blank" rel="noopener"><i class="fa-solid fa-code"></i><span>API docs</span></a><button
@@ -120,7 +119,7 @@
                                     class="fa-solid fa-cloud-arrow-up"></i><span>Submit paper</span></button><button
                                 class="quick-action admin-only" data-view-link="attendance"><i
                                     class="fa-solid fa-calendar-plus"></i><span>Record attendance</span></button><button
-                                class="quick-action" data-view-link="reports"><i
+                                class="quick-action admin-only" data-view-link="reports"><i
                                     class="fa-solid fa-download"></i><span>Export report</span></button></div>
                     </article>
                 </div>
@@ -623,6 +622,7 @@
                         required placeholder="Your password"></label><button class="primary-button" type="submit"
                     id="loginButton">Sign in <i class="fa-solid fa-arrow-right"></i></button></form><button
                 id="guestButton" hidden type="button"></button>
+            <p class="login-copy" style="margin:14px 0 0;text-align:center">New student? <a href="/student/signup" style="color:var(--sage);font-weight:700;text-decoration:none">Create a student account</a></p>
             <p id="loginError" class="form-error"></p>
         </div>
     </div>

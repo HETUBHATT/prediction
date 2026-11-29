@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Sign Up — EduVista</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    :root {
+      --bg-cream: #f4f0e6;
+      --card-white: #ffffff;
+      --text-dark: #2b382d;
+      --text-muted: #748378;
+      --sage-primary: #33503b;
+      --sage-dark: #223828;
+      --gold-accent: #c6a664;
+      --border-color: #e5e0d5;
+      --input-bg: #faf8f4;
+      --shadow-soft: rgba(34, 56, 40, 0.08);
+      --success-bg: #e6f4ea;
+      --success-text: #137333;
+      --danger-bg: #fce8e6;
+      --danger-text: #c53929;
+    }
+
+    [data-theme="dark"] {
+      --bg-cream: #141b16;
+      --card-white: #1e2820;
+      --text-dark: #e8ebe6;
+      --text-muted: #9aa89c;
+      --sage-primary: #4a7053;
+      --sage-dark: #8ca895;
+      --border-color: #2d3b2f;
+      --input-bg: #18221a;
+      --shadow-soft: rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
+    body {
+      background: var(--bg-cream);
+      color: var(--text-dark);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem 1rem;
+    }
+    .card {
+      background: var(--card-white);
+      border: 1px solid var(--border-color);
+      border-radius: 22px;
+      padding: 2rem 1.8rem;
+      width: 100%;
+      max-width: 460px;
+      box-shadow: 0 15px 35px var(--shadow-soft);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: .6rem;
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.6rem;
+      color: var(--sage-dark);
+      margin-bottom: .35rem;
+    }
+    .subtitle {
+      text-align: center;
+      font-size: .85rem;
+      color: var(--text-muted);
+      margin-bottom: 1.35rem;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: .85rem;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: .3rem;
+      margin-bottom: .9rem;
+    }
+    .form-group.full { grid-column: 1 / -1; }
+    label {
+      font-size: .74rem;
+      font-weight: 700;
+      color: var(--sage-dark);
+      text-transform: uppercase;
+      letter-spacing: .4px;
+    }
+    .form-control {
+      width: 100%;
+      padding: .7rem .9rem;
+      border-radius: 10px;
+      border: 1px solid var(--border-color);
+      background: var(--input-bg);
+      color: var(--text-dark);
+      font-size: .9rem;
+      outline: none;
+    }
+    .form-control:focus {
+      border-color: var(--sage-primary);
+      box-shadow: 0 0 0 3px rgba(51, 80, 59, .15);
+    }
+    .btn-submit {
+      width: 100%;
+      padding: .85rem 1.2rem;
+      border: none;
+      border-radius: 12px;
+      background: var(--sage-primary);
+      color: #fff;
+      font-weight: 700;
+      font-size: .94rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: .5rem;
+      margin-top: .35rem;
+    }
+    .btn-submit:disabled { opacity: .65; cursor: not-allowed; }
+    .alert-box {
+      padding: .75rem .95rem;
+      border-radius: 10px;
+      font-size: .84rem;
+      margin-bottom: 1rem;
+      display: none;
+    }
+    .alert-success { background: var(--success-bg); color: var(--success-text); border: 1px solid var(--success-text); }
+    .alert-error { background: var(--danger-bg); color: var(--danger-text); border: 1px solid var(--danger-text); }
+    .footer-link {
+      text-align: center;
+      margin-top: 1.1rem;
+      font-size: .84rem;
+      color: var(--text-muted);
+    }
+    .footer-link a { color: var(--sage-primary); font-weight: 700; text-decoration: none; }
+    @media (max-width: 480px) {
+      .grid { grid-template-columns: 1fr; }
+      .card { padding: 1.5rem 1.2rem; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="card">
+    <div class="brand"><i class="fa-solid fa-leaf" style="color:var(--gold-accent)"></i> EduVista</div>
+    <p class="subtitle">Create your student account to access the portal on any device</p>
+    <div id="alertBox" class="alert-box"></div>
+
+    <form id="signupForm">
+      <div class="grid">
+        <div class="form-group full">
+          <label for="name">Full Name</label>
+          <input id="name" class="form-control" type="text" minlength="2" required placeholder="Aarav Sharma">
+        </div>
+        <div class="form-group full">
+          <label for="email">Email</label>
+          <input id="email" class="form-control" type="email" required placeholder="student@campus.edu">
+        </div>
+        <div class="form-group">
+          <label for="department">Department</label>
+          <input id="department" class="form-control" type="text" required placeholder="BCA / CS">
+        </div>
+        <div class="form-group">
+          <label for="semester">Semester (1–8)</label>
+          <input id="semester" class="form-control" type="number" min="1" max="8" required placeholder="3">
+        </div>
+        <div class="form-group">
+          <label for="phone">Phone (optional)</label>
+          <input id="phone" class="form-control" type="tel" placeholder="9876543210">
+        </div>
+        <div class="form-group">
+          <label for="password">Password (min 8 chars)</label>
+          <input id="password" class="form-control" type="password" minlength="8" required placeholder="At least 8 characters">
+        </div>
+      </div>
+      <button type="submit" class="btn-submit" id="submitBtn">
+        <i class="fa-solid fa-user-plus"></i> Create Account &amp; Sign In
+      </button>
+    </form>
+
+    <div class="footer-link">
+      Already registered? <a href="/dashboard">Sign in here</a>
+    </div>
+  </div>
+
+  <script>
+    const theme = localStorage.getItem('eduvistaTheme') || localStorage.getItem('eduvista_theme');
+    if (theme) document.documentElement.setAttribute('data-theme', theme);
+
+    function showAlert(msg, type) {
+      const box = document.getElementById('alertBox');
+      box.textContent = msg;
+      box.className = `alert-box alert-${type}`;
+      box.style.display = 'block';
+    }
+
+    document.getElementById('signupForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = document.getElementById('submitBtn');
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      const payload = {
+        name: document.getElementById('name').value.trim(),
+        email,
+        department: document.getElementById('department').value.trim(),
+        semester: Number(document.getElementById('semester').value),
+        phone: document.getElementById('phone').value.trim() || null,
+        password
+      };
+
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Creating account...';
+
+      try {
+        const res = await fetch('/auth/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showAlert(data.detail || 'Could not create student account.', 'error');
+          return;
+        }
+
+        const loginRes = await fetch('/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: 'student', email, password })
+        });
+        if (loginRes.ok) {
+          const user = await loginRes.json();
+          localStorage.setItem('eduvistaUser', JSON.stringify(user));
+          sessionStorage.setItem('ev_token', user.auth_token);
+          sessionStorage.setItem('ev_sid', String(user.account_id));
+          sessionStorage.setItem('ev_name', user.name || '');
+          sessionStorage.setItem('ev_role', user.role || 'student');
+          showAlert('Account created! Redirecting to your workspace...', 'success');
+          setTimeout(() => { window.location.href = '/dashboard'; }, 700);
+          return;
+        }
+
+        showAlert('Account created! Please sign in on the login page.', 'success');
+        setTimeout(() => { window.location.href = '/dashboard'; }, 1000);
+      } catch {
+        showAlert('Network error. Please try again.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-user-plus"></i> Create Account &amp; Sign In';
+      }
+    });
+  </script>
+</body>
+
+</html>

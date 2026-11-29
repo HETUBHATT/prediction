@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>At-Risk Students — EduVista</title>
+  <title>At-Risk Students ï¿½ EduVista</title>
 
   <!-- EduVista Master Fonts & Icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -545,7 +545,7 @@
       btnSubmit.disabled = true;
       btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Fetching...';
 
-      const endpoint = `http://127.0.0.1:4009/analytics/at-risk-students?risk=${encodeURIComponent(riskSelect)}`;
+      const endpoint = `/analytics/at-risk-students?risk=${encodeURIComponent(riskSelect)}`;
 
       try {
         const response = await fetch(endpoint, {
@@ -618,7 +618,7 @@
         card.className = 'student-risk-card';
         card.innerHTML = `
           <div class="card-head-row">
-            <span class="student-name-title">#${id} — ${name}</span>
+            <span class="student-name-title">#${id} ï¿½ ${name}</span>
             <span class="risk-badge ${badgeClass}">${risk}</span>
           </div>
           <div class="card-body-row">

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>View Faculty — EduVista</title>
+  <title>View Faculty ï¿½ EduVista</title>
 
   <!-- EduVista Master Fonts & Icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -492,7 +492,7 @@
       btnSubmit.disabled = true;
       btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Fetching...';
 
-      const endpoint = `http://127.0.0.1:4009/faculty?department=${encodeURIComponent(department)}`;
+      const endpoint = `/faculty?department=${encodeURIComponent(department)}`;
 
       try {
         const response = await fetch(endpoint, {
@@ -538,7 +538,7 @@
         item.innerHTML = `
           <div class="faculty-info">
             <span class="faculty-name">${f.name || 'Faculty Member'}</span>
-            <span class="faculty-sub">${f.email || ''} ${f.phone ? '• ' + f.phone : ''}</span>
+            <span class="faculty-sub">${f.email || ''} ${f.phone ? 'ï¿½ ' + f.phone : ''}</span>
           </div>
           <div class="faculty-badge">${f.department || dept}</div>
         `;

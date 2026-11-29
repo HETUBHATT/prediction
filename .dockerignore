@@ -1,0 +1,11 @@
+.git
+.env
+.venv
+venv
+__pycache__
+*.pyc
+.vscode
+.allai
+data/academic.db
+data/role-login-validation.db
+data/submissions

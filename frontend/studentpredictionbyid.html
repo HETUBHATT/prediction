@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Student Prediction — EduVista</title>
+  <title>Student Prediction ï¿½ EduVista</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -402,7 +402,7 @@
       btnFetch.disabled = true;
       btnFetch.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Calculating...';
 
-      const endpoint = `http://127.0.0.1:4009/predictions/student/${studentId}`;
+      const endpoint = `/predictions/student/${studentId}`;
 
       try {
         const response = await fetch(endpoint, {

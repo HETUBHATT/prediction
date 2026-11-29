@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Delete Student — EduVista</title>
+  <title>Delete Student ï¿½ EduVista</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -386,7 +386,7 @@
       btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Deleting...';
 
       try {
-        const response = await fetch(`http://127.0.0.1:4009/students/${studentId}`, {
+        const response = await fetch(`/students/${studentId}`, {
           method: 'DELETE',
           headers: { 'accept': 'application/json' }
         });

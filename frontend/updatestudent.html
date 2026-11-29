@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Update Student — EduVista</title>
+  <title>Update Student ï¿½ EduVista</title>
 
   <!-- EduVista Master Fonts & Icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -535,7 +535,7 @@
       btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Updating...';
 
       try {
-        const response = await fetch(`http://127.0.0.1:4009/students/${studentId}`, {
+        const response = await fetch(`/students/${studentId}`, {
           method: 'PUT',
           headers: {
             'accept': 'application/json',

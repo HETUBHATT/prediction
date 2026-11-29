@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>View Student Details — EduVista</title>
+  <title>View Student Details ï¿½ EduVista</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -406,7 +406,7 @@
       btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Fetching...';
 
       try {
-        const response = await fetch(`http://127.0.0.1:4009/students/${studentId}`, {
+        const response = await fetch(`/students/${studentId}`, {
           method: 'GET',
           headers: { 'accept': 'application/json' }
         });
@@ -442,7 +442,7 @@
         <div class="student-detail-card">
           <div class="detail-row">
             <span class="detail-label">ID / Name</span>
-            <span class="detail-value">#${id} — ${student.name || 'N/A'}</span>
+            <span class="detail-value">#${id} ï¿½ ${student.name || 'N/A'}</span>
           </div>
           <div class="detail-row">
             <span class="detail-label">Email</span>

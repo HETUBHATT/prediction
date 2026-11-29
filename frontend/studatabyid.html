@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Student Academic Data — EduVista</title>
+  <title>Student Academic Data ï¿½ EduVista</title>
 
   <!-- EduVista Master Fonts & Icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -502,7 +502,7 @@
       btnSubmit.disabled = true;
       btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Fetching...';
 
-      const endpoint = `http://127.0.0.1:4009/students/${studentId}/academic-records`;
+      const endpoint = `/students/${studentId}/academic-records`;
 
       try {
         const response = await fetch(endpoint, {

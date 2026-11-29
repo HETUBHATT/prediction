@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Attendance Report — EduVista</title>
+  <title>Attendance Report ï¿½ EduVista</title>
 
   <!-- EduVista Master Fonts & Icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -445,7 +445,7 @@
       </div>
       <div class="report-body-container" id="reportDataContainer">
         <div class="error-display-msg">
-          Unable to load data. Ensure API service is active on localhost:4009.
+          Unable to load data. Ensure API service is active.
         </div>
       </div>
     </div>
@@ -489,7 +489,7 @@
       btnRefresh.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Loading...';
 
       try {
-        const response = await fetch('http://127.0.0.1:4009/reports/attendance', {
+        const response = await fetch('/reports/attendance', {
           method: 'GET',
           headers: {
             'accept': 'application/json'
@@ -500,10 +500,10 @@
           allRecords = await response.json();
           renderTableRows(allRecords);
         } else {
-          showErrorState("Unable to load data. Ensure API service is active on localhost:4009.");
+          showErrorState("Unable to load data. Ensure API service is active.");
         }
       } catch (error) {
-        showErrorState("Unable to load data. Ensure API service is active on localhost:4009.");
+        showErrorState("Unable to load data. Ensure API service is active.");
       } finally {
         btnRefresh.disabled = false;
         btnRefresh.innerHTML = '<i class="fa-solid fa-rotate-right"></i> Refresh Report';

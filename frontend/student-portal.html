@@ -1,4 +1,4 @@
-!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -663,9 +663,41 @@
       font-size: .88rem
     }
 
+    .dash-two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      margin-bottom: 1rem
+    }
+
+    .dash-quick-upload {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: .75rem;
+      align-items: end
+    }
+
+    .dash-upload-controls {
+      display: flex;
+      gap: .5rem;
+      align-items: center;
+      flex-wrap: wrap
+    }
+
+    #recentTests,
+    #assignmentsTable,
+    #reportResults,
+    #mySubmissions {
+      overflow-x: auto
+    }
+
     @media(max-width:800px) {
       .stat-grid {
         grid-template-columns: repeat(3, 1fr)
+      }
+
+      .dash-two-col {
+        grid-template-columns: 1fr
       }
     }
 
@@ -674,12 +706,24 @@
         grid-template-columns: repeat(2, 1fr)
       }
 
+      .dash-quick-upload {
+        grid-template-columns: 1fr
+      }
+
       #attendanceForm {
-        grid-template-columns: 1fr 1fr !important
+        grid-template-columns: 1fr !important
       }
 
       .profile-grid {
         grid-template-columns: 1fr
+      }
+
+      .topnav {
+        padding: .65rem 1rem
+      }
+
+      .tab-bar {
+        padding: 0 .75rem
       }
 
       .main {
@@ -742,6 +786,7 @@
       </div>
       <div class="nav-right">
         <span class="nav-user" id="navUserName"></span>
+        <a class="btn-icon" href="/dashboard" title="Main Workspace" style="text-decoration:none"><i class="fa-solid fa-house"></i></a>
         <button class="btn-icon" id="themeToggleBtn" title="Toggle theme"><i class="fa-solid fa-moon"
             id="themeIcon"></i></button>
         <button class="btn-icon" id="logoutBtn" title="Sign out"><i class="fa-solid fa-right-from-bracket"></i></button>
@@ -787,7 +832,7 @@
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem">
+        <div class="dash-two-col">
           <div class="card" style="margin-bottom:0">
             <div class="card-title"><i class="fa-solid fa-circle-half-stroke"></i> Attendance Ring</div>
             <div class="ring-wrap">
@@ -837,7 +882,7 @@
         <div class="card">
           <div class="card-title"><i class="fa-solid fa-file-arrow-up"></i> Upload Test Answer Paper</div>
           <div id="dashUploadAlert" class="alert-box"></div>
-          <div style="display:grid;grid-template-columns:1fr auto;gap:.75rem;align-items:end">
+          <div class="dash-quick-upload">
             <div class="form-group" style="margin-bottom:0">
               <label>Test ID</label>
               <input type="number" id="dashTestId" class="form-control" placeholder="Enter Test ID given by faculty"
@@ -845,15 +890,15 @@
             </div>
             <div class="form-group" style="margin-bottom:0">
               <label>Answer Paper (PDF/JPG/PNG)</label>
-              <div style="display:flex;gap:.5rem;align-items:center">
+              <div class="dash-upload-controls">
                 <div class="upload-zone" id="dashUploadZone"
-                  style="padding:.65rem 1rem;min-width:180px;display:flex;align-items:center;gap:.5rem;border-radius:10px">
+                  style="padding:.65rem 1rem;min-width:180px;flex:1;display:flex;align-items:center;gap:.5rem;border-radius:10px">
                   <i class="fa-solid fa-cloud-arrow-up" style="font-size:1rem;margin:0"></i>
                   <span id="dashUploadFileName" style="font-size:.8rem;color:var(--text-muted)">Click or drag file
                     here</span>
                 </div>
                 <input type="file" id="dashUploadFile" accept=".pdf,.jpg,.jpeg,.png" style="display:none">
-                <button class="btn-primary" id="dashUploadBtn" style="white-space:nowrap;height:100%">
+                <button class="btn-primary" id="dashUploadBtn" style="white-space:nowrap">
                   <i class="fa-solid fa-paper-plane"></i> Submit
                 </button>
               </div>
@@ -946,9 +991,13 @@
   </div><!-- /portalWrap -->
 
   <script>
-    const API = 'http://127.0.0.1:4009';
+    const API = '';
     let authToken = null;
     let studentId = null;
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
+    }
 
     // ── Theme ──────────────────────────────────────────────
     function applyTheme(t) {
@@ -962,22 +1011,37 @@
       applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'));
 
     // ── Auth helpers ───────────────────────────────────────
-    function saveSession(token, id, name) {
+    function saveSession(token, id, name, userObj = null) {
       authToken = token; studentId = id;
       sessionStorage.setItem('ev_token', token);
-      sessionStorage.setItem('ev_sid', id);
-      sessionStorage.setItem('ev_name', name);
+      sessionStorage.setItem('ev_sid', String(id));
+      sessionStorage.setItem('ev_name', name || '');
+      sessionStorage.setItem('ev_role', 'student');
+      const stored = userObj || { role: 'student', account_id: id, name: name || '', auth_token: token };
+      localStorage.setItem('eduvistaUser', JSON.stringify(stored));
     }
     function loadSession() {
       authToken = sessionStorage.getItem('ev_token');
-      studentId = parseInt(sessionStorage.getItem('ev_sid'));
-      return authToken && studentId;
+      studentId = parseInt(sessionStorage.getItem('ev_sid'), 10);
+      let role = sessionStorage.getItem('ev_role');
+      if ((!authToken || !studentId) && localStorage.getItem('eduvistaUser')) {
+        try {
+          const parsed = JSON.parse(localStorage.getItem('eduvistaUser'));
+          if (parsed && parsed.role === 'student' && parsed.auth_token && parsed.account_id) {
+            saveSession(parsed.auth_token, parsed.account_id, parsed.name, parsed);
+            role = 'student';
+          }
+        } catch { /* ignore malformed storage */ }
+      }
+      return Boolean(authToken && studentId && (!role || role === 'student'));
     }
     function clearSession() {
       authToken = null; studentId = null;
       sessionStorage.removeItem('ev_token');
       sessionStorage.removeItem('ev_sid');
       sessionStorage.removeItem('ev_name');
+      sessionStorage.removeItem('ev_role');
+      localStorage.removeItem('eduvistaUser');
     }
 
     function authHeaders() { return { 'Authorization': 'Bearer ' + authToken, 'Content-Type': 'application/json' }; }
@@ -1022,13 +1086,19 @@
         });
         const data = await res.json();
         if (res.ok) {
-          saveSession(data.auth_token, data.account_id, data.name);
+          saveSession(data.auth_token, data.account_id, data.name, data);
           showPortal(data.name);
         } else {
           showLgAlert(data.detail || 'Login failed.', 'error');
         }
       } catch { showLgAlert('Network error.', 'error'); }
       finally { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-arrow-right-to-bracket"></i> Sign In'; }
+    });
+
+    ['lgEmail', 'lgPassword'].forEach(id => {
+      document.getElementById(id).addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); document.getElementById('lgBtn').click(); }
+      });
     });
 
     document.getElementById('logoutBtn').addEventListener('click', () => { clearSession(); showGate(); });
@@ -1047,6 +1117,7 @@
     async function loadDashboard() {
       try {
         const res = await fetch(`${API}/student/me/dashboard`, { headers: authHeaders() });
+        if (res.status === 401) { clearSession(); showGate(); return; }
         if (!res.ok) return;
         const d = await res.json();
         const att = +(d.student.attendance || 0).toFixed(1);
@@ -1224,56 +1295,68 @@
     });
 
     // ── Upload ─────────────────────────────────────────────
-    const uploadZone = document.getElementById('uploadZone');
-    const uploadFile = document.getElementById('uploadFile');
+    function bindUploadZone(zoneId, inputId, nameId, btnId, testIdField, alertId) {
+      const zone = document.getElementById(zoneId);
+      const input = document.getElementById(inputId);
+      const nameEl = document.getElementById(nameId);
+      const btn = document.getElementById(btnId);
+      const alertEl = document.getElementById(alertId);
+      if (!zone || !input || !btn) return;
 
-    uploadZone.addEventListener('click', () => uploadFile.click());
-    uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag'); });
-    uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag'));
-    uploadZone.addEventListener('drop', e => {
-      e.preventDefault(); uploadZone.classList.remove('drag');
-      if (e.dataTransfer.files[0]) { uploadFile.files = e.dataTransfer.files; updateFileName(); }
-    });
-    uploadFile.addEventListener('change', updateFileName);
-    function updateFileName() {
-      const f = uploadFile.files[0];
-      document.getElementById('uploadFileName').textContent = f ? f.name : '';
+      const showAlert = (msg, type) => {
+        alertEl.textContent = msg;
+        alertEl.className = `alert-box alert-${type}`;
+        alertEl.style.display = 'block';
+      };
+      const updateName = () => {
+        const f = input.files[0];
+        nameEl.textContent = f ? f.name : (zoneId === 'dashUploadZone' ? 'Click or drag file here' : '');
+      };
+
+      zone.addEventListener('click', () => input.click());
+      zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag'); });
+      zone.addEventListener('dragleave', () => zone.classList.remove('drag'));
+      zone.addEventListener('drop', e => {
+        e.preventDefault(); zone.classList.remove('drag');
+        if (e.dataTransfer.files[0]) { input.files = e.dataTransfer.files; updateName(); }
+      });
+      input.addEventListener('change', updateName);
+
+      btn.addEventListener('click', async () => {
+        const testId = document.getElementById(testIdField).value;
+        const file = input.files[0];
+        if (!testId) { showAlert('Enter a Test ID.', 'error'); return; }
+        if (!file) { showAlert('Select a file to upload.', 'error'); return; }
+        const origHtml = btn.innerHTML;
+        btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading…';
+        const form = new FormData();
+        form.append('test_id', testId);
+        form.append('file', file);
+        try {
+          const res = await fetch(`${API}/student/me/submit-test`, {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + authToken },
+            body: form
+          });
+          if (res.status === 401) { clearSession(); showGate(); return; }
+          const data = await res.json();
+          if (res.ok) {
+            showAlert('Paper submitted successfully!', 'success');
+            document.getElementById(testIdField).value = '';
+            input.value = '';
+            updateName();
+            loadDashboard();
+            loadSubmissions();
+          } else {
+            showAlert(data.detail || 'Upload failed.', 'error');
+          }
+        } catch { showAlert('Network error.', 'error'); }
+        finally { btn.disabled = false; btn.innerHTML = origHtml; }
+      });
     }
 
-    function showUploadAlert(msg, type) {
-      const b = document.getElementById('uploadAlert');
-      b.textContent = msg; b.className = `alert-box alert-${type}`; b.style.display = 'block';
-    }
-
-    document.getElementById('uploadBtn').addEventListener('click', async () => {
-      const testId = document.getElementById('uploadTestId').value;
-      const file = uploadFile.files[0];
-      if (!testId) { showUploadAlert('Enter a Test ID.', 'error'); return; }
-      if (!file) { showUploadAlert('Select a file to upload.', 'error'); return; }
-      const btn = document.getElementById('uploadBtn');
-      btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading…';
-      const form = new FormData();
-      form.append('test_id', testId);
-      form.append('file', file);
-      try {
-        const res = await fetch(`${API}/student/me/submit-test`, {
-          method: 'POST',
-          headers: { 'Authorization': 'Bearer ' + authToken },
-          body: form
-        });
-        const data = await res.json();
-        if (res.ok) {
-          showUploadAlert('Paper submitted successfully!', 'success');
-          document.getElementById('uploadTestId').value = '';
-          uploadFile.value = '';
-          document.getElementById('uploadFileName').textContent = '';
-          loadSubmissions();
-        } else {
-          showUploadAlert(data.detail || 'Upload failed.', 'error');
-        }
-      } catch { showUploadAlert('Network error.', 'error'); }
-      finally { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Submit Paper'; }
-    });
+    bindUploadZone('uploadZone', 'uploadFile', 'uploadFileName', 'uploadBtn', 'uploadTestId', 'uploadAlert');
+    bindUploadZone('dashUploadZone', 'dashUploadFile', 'dashUploadFileName', 'dashUploadBtn', 'dashTestId', 'dashUploadAlert');
 
     async function loadSubmissions() {
       const el = document.getElementById('mySubmissions');

@@ -12,7 +12,8 @@ from uuid import uuid4
 import uvicorn
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -31,6 +32,7 @@ except ImportError:
     from services import grade, predict
 
 app = FastAPI(title='Predictive Student Academic Performance API', version='1.0.0', description='Student academic management, assessment, results, analytics, and ML risk prediction.')
+app.add_middleware(GZipMiddleware, minimum_size=500)
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / 'frontend'
 app.mount('/frontend', StaticFiles(directory=FRONTEND_DIR), name='frontend')
 UPLOAD_DIR = Path(os.getenv('UPLOAD_DIR', 'data/submissions'))
@@ -71,6 +73,81 @@ def make_student_name_from_email(email: str) -> str:
     return email.split('@', 1)[0].replace('.', ' ').replace('_', ' ').title()
 
 
+def storage_key_for(file_path: str | None) -> str | None:
+    if not file_path:
+        return None
+    normalized = file_path.replace('\\', '/').strip()
+    return normalized.rsplit('/', 1)[-1] or None
+
+
+def save_uploaded_file(stored_name: str, file_name: str | None, content_type: str, contents: bytes, previous_path: str | None = None) -> str:
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    stored_path = UPLOAD_DIR / stored_name
+    stored_path.write_bytes(contents)
+    execute(
+        'INSERT INTO stored_files(storage_key,file_name,content_type,file_size,data) VALUES(?,?,?,?,?) '
+        'ON CONFLICT (storage_key) DO UPDATE SET file_name=EXCLUDED.file_name,content_type=EXCLUDED.content_type,file_size=EXCLUDED.file_size,data=EXCLUDED.data',
+        [stored_name, file_name, content_type, len(contents), contents],
+    )
+    if previous_path:
+        Path(previous_path).unlink(missing_ok=True)
+        old_key = storage_key_for(previous_path)
+        if old_key and old_key != stored_name:
+            execute('DELETE FROM stored_files WHERE storage_key=?', [old_key])
+    return str(stored_path)
+
+
+def serve_stored_file(file_path: str | None, file_name: str | None, content_type: str | None, missing_label: str):
+    if not file_path:
+        raise HTTPException(404, f'{missing_label} not found')
+    local_path = Path(file_path)
+    if local_path.is_file():
+        return FileResponse(local_path, media_type=content_type, filename=file_name)
+    key = storage_key_for(file_path)
+    if key:
+        cached_path = UPLOAD_DIR / key
+        if cached_path.is_file():
+            return FileResponse(cached_path, media_type=content_type, filename=file_name)
+        rows = query('SELECT file_name,content_type,data FROM stored_files WHERE storage_key=?', [key])
+        if rows:
+            row = rows[0]
+            resolved_name = file_name or row['file_name'] or key
+            resolved_type = content_type or row['content_type'] or 'application/octet-stream'
+            return Response(
+                content=bytes(row['data']),
+                media_type=resolved_type,
+                headers={'Content-Disposition': f'inline; filename="{resolved_name}"'},
+            )
+    raise HTTPException(404, f'{missing_label} not found')
+
+
+def sync_local_uploads_to_db() -> None:
+    file_records = (
+        query('SELECT file_path AS path, file_name AS name, content_type FROM submissions WHERE file_path IS NOT NULL')
+        + query('SELECT question_paper_file_path AS path, question_paper_file_name AS name, question_paper_content_type AS content_type FROM tests WHERE question_paper_file_path IS NOT NULL')
+        + query('SELECT definition_file_path AS path, definition_file_name AS name, definition_content_type AS content_type FROM assignments WHERE definition_file_path IS NOT NULL')
+        + query('SELECT submission_file_path AS path, submission_file_name AS name, submission_content_type AS content_type FROM assignments WHERE submission_file_path IS NOT NULL')
+    )
+    for item in file_records:
+        raw_path = item['path']
+        key = storage_key_for(raw_path)
+        if not key:
+            continue
+        candidate = Path(raw_path)
+        if not candidate.is_file():
+            candidate = UPLOAD_DIR / key
+        if not candidate.is_file():
+            continue
+        if query('SELECT 1 FROM stored_files WHERE storage_key=?', [key]):
+            continue
+        data = candidate.read_bytes()
+        media = item['content_type'] or ALLOWED_FILES.get(candidate.suffix.lower(), 'application/octet-stream')
+        execute(
+            'INSERT INTO stored_files(storage_key,file_name,content_type,file_size,data) VALUES(?,?,?,?,?) ON CONFLICT (storage_key) DO NOTHING',
+            [key, item['name'] or key, media, len(data), data],
+        )
+
+
 @app.on_event('startup')
 def startup():
     init_db()
@@ -79,6 +156,7 @@ def startup():
             'UPDATE students SET password_hash=? WHERE password_hash IS NULL',
             [hash_password(DEFAULT_STUDENT_PASSWORD)],
         )
+    sync_local_uploads_to_db()
 
 @app.get('/', include_in_schema=False)
 def home():
@@ -150,10 +228,14 @@ async def enforce_api_access(request: Request, call_next):
             parts = [part for part in path.split('/') if part]
             if path == '/students' or path.startswith('/faculty') or path.startswith('/analytics/overview') or path.startswith('/analytics/at-risk') or path.startswith('/reports/risk') or path.startswith('/reports/attendance') or path.startswith('/reports/export'):
                 raise HTTPException(403, 'This service is not available for students')
-            if path.startswith('/submissions') and request.method != 'GET':
+            if path.startswith('/submissions'):
                 raise HTTPException(403, 'This service is not available for students')
-            if len(parts) >= 2 and parts[1].isdigit() and parts[0] in {'students', 'predictions', 'results', 'attendance', 'assignments', 'analytics', 'reports'} and int(parts[1]) != user['account_id']:
-                raise HTTPException(403, 'You can only access your own academic data')
+            is_assignment_def = len(parts) == 3 and parts[0] == 'assignments' and parts[1].isdigit() and parts[2] == 'definition'
+            if not is_assignment_def:
+                if len(parts) >= 2 and parts[1].isdigit() and parts[0] in {'students', 'predictions', 'results', 'attendance', 'assignments', 'analytics', 'reports'} and int(parts[1]) != user['account_id']:
+                    raise HTTPException(403, 'You can only access your own academic data')
+                if len(parts) >= 3 and parts[1] == 'student' and parts[2].isdigit() and parts[0] in {'predictions', 'results', 'attendance', 'assignments', 'analytics', 'reports'} and int(parts[2]) != user['account_id']:
+                    raise HTTPException(403, 'You can only access your own academic data')
             if request.method == 'POST' and not path.startswith('/tests/') and path != '/attendance' and not path.startswith('/student/'):
                 raise HTTPException(403, 'Students cannot create this resource')
         request.state.user = user
@@ -372,21 +454,18 @@ async def upload_assignment_definition(assignment_id: int, request: Request, fil
     contents = await file.read(MAX_SUBMISSION_SIZE + 1)
     if len(contents) > MAX_SUBMISSION_SIZE:
         raise HTTPException(413, 'Assignment definition must be 10 MB or smaller')
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    stored_path = UPLOAD_DIR / f'{uuid4().hex}{suffix}'
-    stored_path.write_bytes(contents)
-    if assignment['definition_file_path']:
-        Path(assignment['definition_file_path']).unlink(missing_ok=True)
-    execute('UPDATE assignments SET definition_file_name=?,definition_file_path=?,definition_content_type=?,definition_file_size=? WHERE id=?', [file.filename, str(stored_path), file.content_type, len(contents), assignment_id])
+    stored_name = f'{uuid4().hex}{suffix}'
+    stored_path = save_uploaded_file(stored_name, file.filename, file.content_type, contents, assignment['definition_file_path'])
+    execute('UPDATE assignments SET definition_file_name=?,definition_file_path=?,definition_content_type=?,definition_file_size=? WHERE id=?', [file.filename, stored_path, file.content_type, len(contents), assignment_id])
     return one_or_404('SELECT id,student_id,title,definition_file_name,definition_file_size FROM assignments WHERE id=?', [assignment_id], 'Assignment')
 
-@app.get('/assignments/{assignment_id}/definition', tags=['Assignment Tracking'], response_class=FileResponse)
+@app.get('/assignments/{assignment_id}/definition', tags=['Assignment Tracking'])
 def download_assignment_definition(assignment_id: int, request: Request):
-    current_user(request)
-    assignment = one_or_404('SELECT definition_file_path,definition_file_name,definition_content_type FROM assignments WHERE id=?', [assignment_id], 'Assignment')
-    if not assignment['definition_file_path'] or not Path(assignment['definition_file_path']).is_file():
-        raise HTTPException(404, 'Assignment definition not found')
-    return FileResponse(assignment['definition_file_path'], media_type=assignment['definition_content_type'], filename=assignment['definition_file_name'])
+    user = current_user(request)
+    assignment = one_or_404('SELECT student_id,definition_file_path,definition_file_name,definition_content_type FROM assignments WHERE id=?', [assignment_id], 'Assignment')
+    if user['role'] == 'student' and assignment['student_id'] != user['account_id']:
+        raise HTTPException(403, 'You can only access your own academic data')
+    return serve_stored_file(assignment['definition_file_path'], assignment['definition_file_name'], assignment['definition_content_type'], 'Assignment definition')
 
 @app.post('/student/me/submit-assignment', tags=['Student Portal'])
 async def student_submit_assignment(request: Request, assignment_id: int = Form(...), file: UploadFile = File(...)):
@@ -398,14 +477,11 @@ async def student_submit_assignment(request: Request, assignment_id: int = Form(
     contents = await file.read(MAX_SUBMISSION_SIZE + 1)
     if len(contents) > MAX_SUBMISSION_SIZE:
         raise HTTPException(413, 'Assignment file must be 10 MB or smaller')
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    stored_path = UPLOAD_DIR / f'{uuid4().hex}{suffix}'
-    stored_path.write_bytes(contents)
-    if assignment['submission_file_path']:
-        Path(assignment['submission_file_path']).unlink(missing_ok=True)
+    stored_name = f'{uuid4().hex}{suffix}'
+    stored_path = save_uploaded_file(stored_name, file.filename, file.content_type, contents, assignment['submission_file_path'])
     execute(
         'UPDATE assignments SET status=?,submission_file_name=?,submission_file_path=?,submission_content_type=?,submission_file_size=?,submitted_at=CURRENT_TIMESTAMP WHERE id=?',
-        ['submitted', file.filename, str(stored_path), file.content_type, len(contents), assignment_id],
+        ['submitted', file.filename, stored_path, file.content_type, len(contents), assignment_id],
     )
     return one_or_404('SELECT id,student_id,subject,title,status,submission_file_name,submission_file_size,submitted_at FROM assignments WHERE id=?', [assignment_id], 'Assignment')
 
@@ -435,24 +511,19 @@ async def upload_question_paper(test_id: int, request: Request, file: UploadFile
     contents = await file.read(MAX_SUBMISSION_SIZE + 1)
     if len(contents) > MAX_SUBMISSION_SIZE:
         raise HTTPException(413, 'Question paper must be 10 MB or smaller')
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    stored_path = UPLOAD_DIR / f'{uuid4().hex}{suffix}'
-    stored_path.write_bytes(contents)
-    if test['question_paper_file_path']:
-        Path(test['question_paper_file_path']).unlink(missing_ok=True)
+    stored_name = f'{uuid4().hex}{suffix}'
+    stored_path = save_uploaded_file(stored_name, file.filename, file.content_type, contents, test['question_paper_file_path'])
     execute(
         'UPDATE tests SET question_paper_file_name=?,question_paper_file_path=?,question_paper_content_type=?,question_paper_file_size=? WHERE id=?',
-        [file.filename, str(stored_path), file.content_type, len(contents), test_id],
+        [file.filename, stored_path, file.content_type, len(contents), test_id],
     )
     return one_or_404('SELECT id,subject,title,question_paper_file_name,question_paper_file_size FROM tests WHERE id=?', [test_id], 'Test')
 
-@app.get('/tests/{test_id}/question-paper', tags=['Online Test Management'], response_class=FileResponse)
+@app.get('/tests/{test_id}/question-paper', tags=['Online Test Management'])
 def download_question_paper(test_id: int, request: Request):
     current_user(request)
     test = one_or_404('SELECT question_paper_file_path,question_paper_file_name,question_paper_content_type FROM tests WHERE id=?', [test_id], 'Test')
-    if not test['question_paper_file_path'] or not Path(test['question_paper_file_path']).is_file():
-        raise HTTPException(404, 'Question paper not found')
-    return FileResponse(test['question_paper_file_path'], media_type=test['question_paper_content_type'], filename=test['question_paper_file_name'])
+    return serve_stored_file(test['question_paper_file_path'], test['question_paper_file_name'], test['question_paper_content_type'], 'Question paper')
 
 def faculty_test(test_id: int, faculty_id: int):
     one_or_404('SELECT id FROM faculty WHERE id=?', [faculty_id], 'Faculty')
@@ -475,17 +546,16 @@ async def upload_test_paper(test_id: int, request: Request, student_id: int | No
     contents = await file.read(MAX_SUBMISSION_SIZE + 1)
     if len(contents) > MAX_SUBMISSION_SIZE:
         raise HTTPException(413, 'Submission file must be 10 MB or smaller')
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     stored_name = f'{uuid4().hex}{suffix}'
-    stored_path = UPLOAD_DIR / stored_name
-    stored_path.write_bytes(contents)
+    stored_path = save_uploaded_file(stored_name, file.filename, file.content_type, contents)
     try:
         result = execute(
             'INSERT INTO submissions(test_id,student_id,answer_paper,file_name,file_path,content_type,file_size) VALUES(?,?,?,?,?,?,?)',
-            [test_id, student_id, stored_name, file.filename, str(stored_path), file.content_type, len(contents)],
+            [test_id, student_id, stored_name, file.filename, stored_path, file.content_type, len(contents)],
         )
     except IntegrityError as exc:
-        stored_path.unlink(missing_ok=True)
+        Path(stored_path).unlink(missing_ok=True)
+        execute('DELETE FROM stored_files WHERE storage_key=?', [stored_name])
         raise HTTPException(409, 'Student already submitted this test') from exc
     return one_or_404('SELECT id,test_id,student_id,file_name,content_type,file_size,submitted_at,status FROM submissions WHERE id=?', [result['id']], 'Submission')
 
@@ -519,14 +589,12 @@ def review_submission(submission_id: int, faculty_id: int = Query(..., gt=0), au
     submission['marks'] = json.loads(submission.pop('manual_marks_json') or '[]')
     return submission
 
-@app.get('/submissions/{submission_id}/file', tags=['Faculty Submission Review'], response_class=FileResponse)
+@app.get('/submissions/{submission_id}/file', tags=['Faculty Submission Review'])
 def download_submission(submission_id: int, faculty_id: int = Query(..., gt=0), auth_token: str = Query(...)):
     submission = one_or_404('SELECT * FROM submissions WHERE id=?', [submission_id], 'Submission')
     faculty_from_credentials(faculty_id, auth_token)
     faculty_test(submission['test_id'], faculty_id)
-    if not submission['file_path'] or not Path(submission['file_path']).is_file():
-        raise HTTPException(404, 'Submission file not found')
-    return FileResponse(submission['file_path'], media_type=submission['content_type'], filename=submission['file_name'])
+    return serve_stored_file(submission['file_path'], submission['file_name'], submission['content_type'], 'Submission file')
 
 @app.post('/submissions/{submission_id}/annotations', tags=['Faculty Submission Review'])
 def annotate_submission(submission_id: int, payload: PenAnnotation, faculty_id: int = Query(..., gt=0), auth_token: str = Query(...)):
@@ -733,17 +801,16 @@ async def student_submit_test(request: Request, test_id: int = Form(...), file: 
     contents = await file.read(MAX_SUBMISSION_SIZE + 1)
     if len(contents) > MAX_SUBMISSION_SIZE:
         raise HTTPException(413, 'Submission file must be 10 MB or smaller')
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     stored_name = f'{uuid4().hex}{suffix}'
-    stored_path = UPLOAD_DIR / stored_name
-    stored_path.write_bytes(contents)
+    stored_path = save_uploaded_file(stored_name, file.filename, file.content_type, contents)
     try:
         result = execute(
             'INSERT INTO submissions(test_id,student_id,answer_paper,file_name,file_path,content_type,file_size) VALUES(?,?,?,?,?,?,?)',
-            [test_id, student_id, stored_name, file.filename, str(stored_path), file.content_type, len(contents)],
+            [test_id, student_id, stored_name, file.filename, stored_path, file.content_type, len(contents)],
         )
     except IntegrityError as exc:
-        stored_path.unlink(missing_ok=True)
+        Path(stored_path).unlink(missing_ok=True)
+        execute('DELETE FROM stored_files WHERE storage_key=?', [stored_name])
         raise HTTPException(409, 'You have already submitted this test') from exc
     return one_or_404('SELECT id,test_id,student_id,file_name,content_type,file_size,submitted_at,status FROM submissions WHERE id=?', [result['id']], 'Submission')
 
@@ -757,11 +824,12 @@ def student_submissions(request: Request):
     )
 
 if __name__ == '__main__':
-    configured_port = os.getenv('APP_PORT')
+    configured_port = os.getenv('PORT') or os.getenv('APP_PORT')
     port = int(configured_port or '4009')
+    host = os.getenv('APP_HOST', '0.0.0.0' if os.getenv('PORT') else '127.0.0.1')
     if not configured_port:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
             if probe.connect_ex(('127.0.0.1', port)) == 0:
                 port = 4010
                 print('Port 4009 is already in use; starting the debug server on port 4010.')
-    uvicorn.run(app, host='127.0.0.1', port=port)
+    uvicorn.run(app, host=host, port=port, proxy_headers=True, forwarded_allow_ips='*')

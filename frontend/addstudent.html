@@ -527,7 +527,7 @@
       btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Adding...';
 
       try {
-        const response = await fetch('http://127.0.0.1:4009/students', {
+        const response = await fetch('/students', {
           method: 'POST',
           headers: { 'accept': 'application/json', 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)

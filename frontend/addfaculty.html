@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Add Faculty — EduVista</title>
+  <title>Add Faculty ï¿½ EduVista</title>
 
   <!-- EduVista Master Fonts & Icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -367,7 +367,7 @@
 
     <div id="alertBox" class="alert-box"></div>
 
-    <!-- Form for POST http://127.0.0.1:4009/faculty -->
+    <!-- Form for POST /faculty -->
     <form id="addFacultyForm">
       <div class="form-grid">
         <div class="form-group full-width">
@@ -480,7 +480,7 @@
       btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Adding...';
 
       try {
-        const response = await fetch('http://127.0.0.1:4009/faculty', {
+        const response = await fetch('/faculty', {
           method: 'POST',
           headers: {
             'accept': 'application/json',

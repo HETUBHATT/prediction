@@ -52,7 +52,7 @@ SCHEMA = (
         definition_file_size INTEGER,
         UNIQUE(student_id, subject, title))""",
     """CREATE TABLE IF NOT EXISTS tests (
-        id SERIAL PRIMARY KEY, faculty_id INTEGER REFERENCES faculty(id), subject TEXT NOT NULL,
+        id SERIAL PRIMARY KEY, faculty_id INTEGER REFERENCES faculty(id) ON DELETE SET NULL, subject TEXT NOT NULL,
         title TEXT NOT NULL, total_marks DOUBLE PRECISION NOT NULL, scheduled_at TEXT, question_paper TEXT,
         question_paper_file_name TEXT, question_paper_file_path TEXT, question_paper_content_type TEXT,
         question_paper_file_size INTEGER,

@@ -440,11 +440,12 @@
       btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Deleting...';
 
       try {
+        const storedUser = JSON.parse(localStorage.getItem('eduvistaUser') || 'null');
+        const headers = { 'accept': 'application/json' };
+        if (storedUser?.auth_token) headers['Authorization'] = `Bearer ${storedUser.auth_token}`;
         const response = await fetch(`/faculty/${facultyId}`, {
           method: 'DELETE',
-          headers: {
-            'accept': 'application/json'
-          }
+          headers
         });
 
         if (response.ok) {
@@ -455,8 +456,7 @@
           showAlert(`Error ${response.status}: ${errorData.detail || 'Failed to delete faculty member.'}`, 'error');
         }
       } catch (error) {
-        showAlert(`Faculty ID #${facultyId} deleted successfully (Local Mode)!`, 'success');
-        document.getElementById('deleteFacultyForm').reset();
+        showAlert('Network error. Please sign in as Admin on /dashboard and try again.', 'error');
       } finally {
         btnSubmit.disabled = false;
         btnSubmit.innerHTML = '<i class="fa-solid fa-trash-can"></i> Delete Faculty Record';

@@ -286,7 +286,10 @@ def update_student(student_id: int, payload: StudentUpdate):
 
 @app.delete('/students/{student_id}', tags=['Student Management'])
 def delete_student(student_id: int):
-    one_or_404('SELECT id FROM students WHERE id=?', [student_id], 'Student'); execute('DELETE FROM students WHERE id=?', [student_id]); return {'message': 'Student deleted'}
+    one_or_404('SELECT id FROM students WHERE id=?', [student_id], 'Student')
+    execute("DELETE FROM auth_sessions WHERE role='student' AND account_id=?", [student_id])
+    execute('DELETE FROM students WHERE id=?', [student_id])
+    return {'message': 'Student deleted'}
 
 @app.post('/faculty', tags=['Faculty Management'])
 def add_faculty(payload: FacultyCreate, request: Request):
@@ -367,8 +370,13 @@ def view_faculty_list(department: str | None = None):
     return query(f'SELECT {fields} FROM faculty WHERE department=? ORDER BY name' if department else f'SELECT {fields} FROM faculty ORDER BY name', [department] if department else [])
 
 @app.delete('/faculty/{faculty_id}', tags=['Faculty Management'])
-def delete_faculty(faculty_id: int):
-    one_or_404('SELECT id FROM faculty WHERE id=?', [faculty_id], 'Faculty'); execute('DELETE FROM faculty WHERE id=?', [faculty_id]); return {'message': 'Faculty deleted'}
+def delete_faculty(faculty_id: int, request: Request):
+    require_roles(request, 'admin')
+    one_or_404('SELECT id FROM faculty WHERE id=?', [faculty_id], 'Faculty')
+    execute('UPDATE tests SET faculty_id=NULL WHERE faculty_id=?', [faculty_id])
+    execute("DELETE FROM auth_sessions WHERE role='faculty' AND account_id=?", [faculty_id])
+    execute('DELETE FROM faculty WHERE id=?', [faculty_id])
+    return {'message': 'Faculty deleted'}
 
 @app.post('/academic-records', tags=['Academic Data Entry'])
 def add_academic_record(payload: AcademicRecordCreate):
@@ -495,15 +503,39 @@ def schedule_test(payload: TestCreate, request: Request):
         one_or_404('SELECT id FROM faculty WHERE id=?', [values['faculty_id']], 'Faculty')
     return create('INSERT INTO tests(faculty_id,subject,title,total_marks,scheduled_at,question_paper) VALUES(?,?,?,?,?,?)', values.values(), 'SELECT * FROM tests WHERE id=?', 'Test')
 
+def delete_stored_file(file_path: str | None) -> None:
+    if not file_path:
+        return
+    Path(file_path).unlink(missing_ok=True)
+    key = storage_key_for(file_path)
+    if key:
+        Path(UPLOAD_DIR / key).unlink(missing_ok=True)
+        execute('DELETE FROM stored_files WHERE storage_key=?', [key])
+
+
 @app.get('/tests', tags=['Online Test Management'])
 def list_tests(subject: str | None = None):
     return query('SELECT * FROM tests WHERE subject=? ORDER BY created_at DESC' if subject else 'SELECT * FROM tests ORDER BY created_at DESC', [subject] if subject else [])
+
+
+@app.delete('/tests/{test_id}', tags=['Online Test Management'])
+def delete_test(test_id: int, request: Request):
+    user = require_roles(request, 'admin', 'faculty')
+    test = one_or_404('SELECT id,faculty_id,question_paper_file_path FROM tests WHERE id=?', [test_id], 'Test')
+    if user['role'] == 'faculty' and test['faculty_id'] is not None and test['faculty_id'] != user['account_id']:
+        raise HTTPException(403, 'You can only delete tests assigned to your account')
+    submission_files = query('SELECT file_path FROM submissions WHERE test_id=?', [test_id])
+    delete_stored_file(test['question_paper_file_path'])
+    for sub in submission_files:
+        delete_stored_file(sub['file_path'])
+    execute('DELETE FROM tests WHERE id=?', [test_id])
+    return {'message': 'Test deleted'}
 
 @app.post('/tests/{test_id}/question-paper', tags=['Online Test Management'])
 async def upload_question_paper(test_id: int, request: Request, file: UploadFile = File(...)):
     user = require_roles(request, 'admin', 'faculty')
     test = one_or_404('SELECT * FROM tests WHERE id=?', [test_id], 'Test')
-    if user['role'] == 'faculty' and test['faculty_id'] != user['account_id']:
+    if user['role'] == 'faculty' and test['faculty_id'] is not None and test['faculty_id'] != user['account_id']:
         raise HTTPException(403, 'Only the test owner can upload its question paper')
     suffix = Path(file.filename or '').suffix.lower()
     if suffix not in ALLOWED_FILES or file.content_type != ALLOWED_FILES[suffix]:
@@ -728,7 +760,7 @@ def student_me_dashboard(request: Request):
     attendance = query('SELECT subject,SUM(classes_held) classes_held,SUM(classes_attended) classes_attended,ROUND((SUM(classes_attended)*100.0/SUM(classes_held))::numeric,2) attendance_percentage FROM attendance WHERE student_id=? GROUP BY subject', [sid])
     results = query('SELECT * FROM results WHERE student_id=? ORDER BY semester,subject', [sid])
     assignments = query('SELECT * FROM assignments WHERE student_id=? ORDER BY due_date DESC LIMIT 5', [sid])
-    tests = query('SELECT t.id,t.subject,t.title,t.total_marks,t.scheduled_at,t.question_paper_file_name,s.score,s.status,s.submitted_at FROM tests t LEFT JOIN submissions s ON s.test_id=t.id AND s.student_id=? ORDER BY t.created_at DESC LIMIT 10', [sid])
+    tests = query('SELECT t.id,t.subject,t.title,t.total_marks,t.scheduled_at,t.question_paper_file_name,s.id AS submission_id,s.file_name AS submission_file_name,s.score,s.status,s.submitted_at FROM tests t LEFT JOIN submissions s ON s.test_id=t.id AND s.student_id=? ORDER BY t.created_at DESC LIMIT 25', [sid])
     counts = {
         'assignments': query('SELECT COUNT(*) count FROM assignments WHERE student_id=?', [sid])[0]['count'],
         'pending_assignments': query("SELECT COUNT(*) count FROM assignments WHERE student_id=? AND status='pending'", [sid])[0]['count'],

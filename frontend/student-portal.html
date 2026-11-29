@@ -1116,7 +1116,7 @@
     // ── Dashboard ──────────────────────────────────────────
     async function loadDashboard() {
       try {
-        const res = await fetch(`${API}/student/me/dashboard`, { headers: authHeaders() });
+        const res = await fetch(`${API}/student/me/dashboard`, { cache: 'no-store', headers: authHeaders() });
         if (res.status === 401) { clearSession(); showGate(); return; }
         if (!res.ok) return;
         const d = await res.json();
@@ -1152,10 +1152,10 @@
         const rtEl = document.getElementById('recentTests');
         if (tests.length) {
           rtEl.innerHTML = `<table class="data-table"><thead><tr><th>Subject</th><th>Title</th><th>Question paper</th><th>Status</th><th>Score</th></tr></thead><tbody>
-        ${tests.slice(0, 5).map(t => `<tr>
-          <td>${t.subject}</td><td>${t.title}</td>
-          <td>${t.question_paper_file_name ? `<button class="btn-primary question-paper-btn" data-test-id="${t.id}" type="button">Open</button>` : 'Not uploaded'}</td>
-          <td><span class="badge ${t.status === 'corrected' ? 'badge-green' : t.status === 'submitted' ? 'badge-yellow' : 'badge-gray'}">${t.status || 'open'}</span></td>
+        ${tests.map(t => `<tr>
+          <td>${escapeHtml(t.subject)}</td><td>${escapeHtml(t.title)} (#${t.id})</td>
+          <td>${t.question_paper_file_name ? `<button class="btn-primary question-paper-btn" data-test-id="${t.id}" type="button">Open</button>` : 'No paper'}</td>
+          <td><span class="badge ${t.status === 'corrected' ? 'badge-green' : t.status === 'submitted' ? 'badge-green' : t.status === 'in_review' ? 'badge-yellow' : 'badge-gray'}">${escapeHtml(t.status || 'not submitted')}</span></td>
           <td>${t.score != null ? t.score : '—'}</td>
         </tr>`).join('')}
         </tbody></table>`;
@@ -1228,7 +1228,7 @@
     // ── Report ─────────────────────────────────────────────
     async function loadReport() {
       try {
-        const res = await fetch(`${API}/student/me/report`, { headers: authHeaders() });
+        const res = await fetch(`${API}/student/me/report`, { cache: 'no-store', headers: authHeaders() });
         if (!res.ok) return;
         const d = await res.json();
 
@@ -1361,15 +1361,15 @@
     async function loadSubmissions() {
       const el = document.getElementById('mySubmissions');
       try {
-        const res = await fetch(`${API}/student/me/submissions`, { headers: authHeaders() });
+        const res = await fetch(`${API}/student/me/submissions`, { cache: 'no-store', headers: authHeaders() });
         if (!res.ok) { el.innerHTML = '<div class="empty-state">Could not load submissions.</div>'; return; }
         const rows = await res.json();
         if (!rows.length) { el.innerHTML = '<div class="empty-state"><i class="fa-solid fa-list-check"></i>No submissions yet</div>'; return; }
         el.innerHTML = `<table class="data-table"><thead><tr><th>Subject</th><th>Test</th><th>File</th><th>Status</th><th>Score</th><th>Submitted</th></tr></thead><tbody>
       ${rows.map(s => `<tr>
-        <td>${s.subject || '—'}</td><td>${s.title || '—'}</td>
-        <td style="font-size:.78rem;color:var(--text-muted)">${s.file_name || '—'}</td>
-        <td><span class="badge ${s.status === 'corrected' ? 'badge-green' : s.status === 'in_review' ? 'badge-yellow' : 'badge-gray'}">${s.status}</span></td>
+        <td>${escapeHtml(s.subject || '—')}</td><td>${escapeHtml(s.title || '—')}</td>
+        <td style="font-size:.78rem;color:var(--text-muted)">${escapeHtml(s.file_name || '—')}</td>
+        <td><span class="badge ${s.status === 'corrected' || s.status === 'submitted' ? 'badge-green' : s.status === 'in_review' ? 'badge-yellow' : 'badge-gray'}">${escapeHtml(s.status)}</span></td>
         <td>${s.score != null ? s.score + ' / ' + s.total_marks : '—'}</td>
         <td style="font-size:.78rem">${s.submitted_at ? s.submitted_at.slice(0, 16).replace('T', ' ') : '—'}</td>
       </tr>`).join('')}

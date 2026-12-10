@@ -1,9 +1,11 @@
 import os
 import re
+import socket
 import threading
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable
+from urllib.parse import urlparse
 
 import psycopg
 from psycopg.rows import dict_row
@@ -52,7 +54,7 @@ SCHEMA = (
         definition_file_size INTEGER,
         UNIQUE(student_id, subject, title))""",
     """CREATE TABLE IF NOT EXISTS tests (
-        id SERIAL PRIMARY KEY, faculty_id INTEGER REFERENCES faculty(id) ON DELETE SET NULL, subject TEXT NOT NULL,
+        id SERIAL PRIMARY KEY, faculty_id INTEGER REFERENCES faculty(id), subject TEXT NOT NULL,
         title TEXT NOT NULL, total_marks DOUBLE PRECISION NOT NULL, scheduled_at TEXT, question_paper TEXT,
         question_paper_file_name TEXT, question_paper_file_path TEXT, question_paper_content_type TEXT,
         question_paper_file_size INTEGER,
@@ -91,7 +93,24 @@ _THREAD_LOCAL = threading.local()
 
 
 def _open_connection() -> psycopg.Connection:
-    return psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=True)
+    parsed_url = urlparse(DATABASE_URL)
+    hostaddr = None
+    if parsed_url.hostname:
+        try:
+            hostaddr = socket.getaddrinfo(
+                parsed_url.hostname,
+                parsed_url.port or 5432,
+                socket.AF_INET,
+                socket.SOCK_STREAM,
+            )[0][4][0]
+        except socket.gaierror:
+            pass
+    return psycopg.connect(
+        DATABASE_URL,
+        hostaddr=hostaddr,
+        row_factory=dict_row,
+        autocommit=True,
+    )
 
 
 @contextmanager

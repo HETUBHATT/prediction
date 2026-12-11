@@ -88,7 +88,8 @@ def copy_table(source: psycopg.Connection, target: psycopg.Connection, table: st
     placeholders = ', '.join(['%s'] * len(cols))
     sql = f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({placeholders}) ON CONFLICT (id) DO NOTHING"
     with target.cursor() as cur:
-        cur.executemany(sql, [tuple(r[c] for c in cols) for r in rows])
+        for r in rows:
+            cur.execute(sql, tuple(r[c] for c in cols))
     target.execute(
         f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), COALESCE((SELECT MAX(id) FROM {table}), 1), true)"
     )
@@ -126,10 +127,11 @@ def copy_stored_files(source: psycopg.Connection, target: psycopg.Connection) ->
         'VALUES (%s, %s, %s, %s, %s) ON CONFLICT (storage_key) DO NOTHING'
     )
     with target.cursor() as cur:
-        cur.executemany(
-            sql,
-            [(r['storage_key'], r['file_name'], r['content_type'], r['file_size'], bytes(r['data'])) for r in rows],
-        )
+        for r in rows:
+            cur.execute(
+                sql,
+                (r['storage_key'], r['file_name'], r['content_type'], r['file_size'], bytes(r['data'])),
+            )
     return len(rows)
 
 

@@ -1,3 +1,5 @@
+import ipaddress
+import logging
 import os
 import re
 import socket
@@ -5,10 +7,12 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable
-from urllib.parse import urlparse
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
+
+logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 for env_file in (BASE_DIR / '.env', BASE_DIR / 'env'):
@@ -90,27 +94,90 @@ def _postgres_sql(sql: str) -> str:
 
 
 _THREAD_LOCAL = threading.local()
+_CONN_LOCK = threading.Lock()
+_OPEN_CONNECTIONS: set[psycopg.Connection] = set()
+
+
+def _resolve_ipv4_hostaddr(params: dict[str, str]) -> str | None:
+    if params.get('hostaddr'):
+        return None
+    host = (params.get('host') or '').strip()
+    if not host or host.startswith('/') or ',' in host:
+        return None
+    try:
+        ipaddress.ip_address(host)
+        return None
+    except ValueError:
+        pass
+    port = int(params.get('port') or 5432)
+    try:
+        infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+        if not infos:
+            raise OSError('No IPv4 A records returned')
+        hostaddr = infos[0][4][0]
+        logger.debug('Resolved PostgreSQL host=%s port=%s to IPv4 hostaddr=%s', host, port, hostaddr)
+        return hostaddr
+    except (socket.gaierror, OSError) as exc:
+        logger.error('IPv4 DNS resolution failed for PostgreSQL host=%s port=%s: %s', host, port, exc)
+        raise psycopg.OperationalError(f"IPv4 DNS resolution failed for database host '{host}': {exc}") from exc
 
 
 def _open_connection() -> psycopg.Connection:
-    parsed_url = urlparse(DATABASE_URL)
-    hostaddr = None
-    if parsed_url.hostname:
-        try:
-            hostaddr = socket.getaddrinfo(
-                parsed_url.hostname,
-                parsed_url.port or 5432,
-                socket.AF_INET,
-                socket.SOCK_STREAM,
-            )[0][4][0]
-        except socket.gaierror:
-            pass
-    return psycopg.connect(
-        DATABASE_URL,
-        hostaddr=hostaddr,
-        row_factory=dict_row,
-        autocommit=True,
-    )
+    try:
+        params = conninfo_to_dict(DATABASE_URL)
+    except psycopg.ProgrammingError as exc:
+        logger.error('Invalid PostgreSQL connection string configuration: %s', exc)
+        raise
+    hostaddr = _resolve_ipv4_hostaddr(params)
+    connect_kwargs: dict[str, Any] = {
+        'row_factory': dict_row,
+        'autocommit': True,
+    }
+    if hostaddr:
+        connect_kwargs['hostaddr'] = hostaddr
+    try:
+        conn = psycopg.connect(DATABASE_URL, **connect_kwargs)
+        with _CONN_LOCK:
+            _OPEN_CONNECTIONS.add(conn)
+        return conn
+    except psycopg.Error as exc:
+        logger.error(
+            'PostgreSQL connection failed (host=%s, hostaddr=%s, port=%s, dbname=%s, sslmode=%s, channel_binding=%s): %s',
+            params.get('host') or '<default>',
+            hostaddr or params.get('hostaddr') or '<none>',
+            params.get('port') or '5432',
+            params.get('dbname') or '<default>',
+            params.get('sslmode') or '<default>',
+            params.get('channel_binding') or '<default>',
+            exc,
+        )
+        raise
+
+
+def close_connection() -> None:
+    conn = getattr(_THREAD_LOCAL, 'conn', None)
+    _THREAD_LOCAL.conn = None
+    if conn is not None:
+        with _CONN_LOCK:
+            _OPEN_CONNECTIONS.discard(conn)
+        if not conn.closed:
+            try:
+                conn.close()
+            except Exception as exc:
+                logger.warning('Failed to close PostgreSQL connection cleanly: %s', exc)
+
+
+def close_all_connections() -> None:
+    _THREAD_LOCAL.conn = None
+    with _CONN_LOCK:
+        conns = list(_OPEN_CONNECTIONS)
+        _OPEN_CONNECTIONS.clear()
+    for conn in conns:
+        if not conn.closed:
+            try:
+                conn.close()
+            except Exception as exc:
+                logger.warning('Failed to close PostgreSQL connection on shutdown: %s', exc)
 
 
 @contextmanager
@@ -121,12 +188,8 @@ def connection():
         _THREAD_LOCAL.conn = conn
     try:
         yield conn
-    except psycopg.OperationalError:
-        try:
-            conn.close()
-        except Exception:
-            pass
-        _THREAD_LOCAL.conn = None
+    except (psycopg.OperationalError, psycopg.InterfaceError):
+        close_connection()
         raise
 
 

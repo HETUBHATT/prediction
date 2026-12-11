@@ -3,6 +3,7 @@ import csv
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
 import socket
@@ -21,15 +22,17 @@ load_dotenv(BASE_DIR / '.env')
 load_dotenv(BASE_DIR / 'env')
 
 try:
-    from .db import IntegrityError, execute, init_db, query
+    from .db import IntegrityError, close_all_connections, close_connection, execute, init_db, query
     from .smtp_service import send_email, send_otp_email
     from .schemas import AcademicRecordCreate, AssignmentCreate, AttendanceCreate, CorrectionRequest, FacultyCreate, FacultyLogin, LoginRequest, ManualReviewSave, OTPRequest, OTPVerification, PenAnnotation, ResultCreate, SemesterAssignmentCreate, StudentCreate, StudentSignupRequest, StudentUpdate, TestCreate
     from .services import grade, predict
 except ImportError:
-    from db import IntegrityError, execute, init_db, query
+    from db import IntegrityError, close_all_connections, close_connection, execute, init_db, query
     from smtp_service import send_email, send_otp_email
     from schemas import AcademicRecordCreate, AssignmentCreate, AttendanceCreate, CorrectionRequest, FacultyCreate, FacultyLogin, LoginRequest, ManualReviewSave, OTPRequest, OTPVerification, PenAnnotation, ResultCreate, SemesterAssignmentCreate, StudentCreate, StudentSignupRequest, StudentUpdate, TestCreate
     from services import grade, predict
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title='Predictive Student Academic Performance API', version='1.0.0', description='Student academic management, assessment, results, analytics, and ML risk prediction.')
 app.add_middleware(GZipMiddleware, minimum_size=500)
@@ -150,13 +153,23 @@ def sync_local_uploads_to_db() -> None:
 
 @app.on_event('startup')
 def startup():
-    init_db()
-    if DEFAULT_STUDENT_PASSWORD:
-        execute(
-            'UPDATE students SET password_hash=? WHERE password_hash IS NULL',
-            [hash_password(DEFAULT_STUDENT_PASSWORD)],
-        )
-    sync_local_uploads_to_db()
+    try:
+        init_db()
+        if DEFAULT_STUDENT_PASSWORD:
+            execute(
+                'UPDATE students SET password_hash=? WHERE password_hash IS NULL',
+                [hash_password(DEFAULT_STUDENT_PASSWORD)],
+            )
+        sync_local_uploads_to_db()
+    except Exception:
+        logger.exception('Application database startup failed.')
+        close_connection()
+        raise
+
+
+@app.on_event('shutdown')
+def shutdown():
+    close_all_connections()
 
 @app.get('/', include_in_schema=False)
 def home():
